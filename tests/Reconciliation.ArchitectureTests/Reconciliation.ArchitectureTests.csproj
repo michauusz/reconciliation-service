@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="NetArchTest.eNhancedEdition" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Reconciliation.Api\Reconciliation.Api.csproj" />
+    <ProjectReference Include="..\..\src\Reconciliation.Worker\Reconciliation.Worker.csproj" />
+  </ItemGroup>
+
+</Project>
