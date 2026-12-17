@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore ReconciliationService.slnx
+
+      - name: Check formatting
+        run: dotnet format ReconciliationService.slnx --verify-no-changes --no-restore
+
+      - name: Build
+        run: dotnet build ReconciliationService.slnx --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test --solution ReconciliationService.slnx --configuration Release --no-build
