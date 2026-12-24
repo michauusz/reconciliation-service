@@ -1,8 +1,9 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 
 namespace Reconciliation.UnitTests.Api;
 
-/// <summary>Remembers the first log entry that carries an exception, so a test can check how it was logged.</summary>
+/// <summary>Remembers errors, and the first log entry that carries an exception, so a test can check how they were logged.</summary>
 public sealed class LogCollector : ILoggerProvider, ILogger
 {
     private readonly TaskCompletionSource<(LogLevel Level, Exception Exception)> _first =
@@ -14,7 +15,9 @@ public sealed class LogCollector : ILoggerProvider, ILogger
 
     public bool HasException => _first.Task.IsCompleted;
 
-    public bool HasError { get; private set; }
+    public ConcurrentQueue<string> Errors { get; } = [];
+
+    public bool HasError => !Errors.IsEmpty;
 
     public ILogger CreateLogger(string categoryName) => this;
 
@@ -26,7 +29,10 @@ public sealed class LogCollector : ILoggerProvider, ILogger
     public void Log<TState>(
         LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
     {
-        HasError |= logLevel >= LogLevel.Error;
+        if (logLevel >= LogLevel.Error)
+        {
+            Errors.Enqueue(formatter(state, exception));
+        }
 
         if (exception is not null)
         {

@@ -28,6 +28,12 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
   </ItemGroup>
 
+  <ItemGroup Label="Messaging">
+    <!-- The official client, MPL-2.0 or Apache-2.0. MassTransit would do more, but needs a commercial license from version 9. -->
+    <PackageVersion Include="RabbitMQ.Client" Version="7.3.1" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.16" />
+  </ItemGroup>
+
   <ItemGroup Label="Test data">
     <PackageVersion Include="Bogus" Version="35.6.5" />
   </ItemGroup>

@@ -50,11 +50,11 @@ public sealed class LayerDependencyTests
     }
 
     [Fact]
-    public void Domain_and_application_do_not_know_the_database_technology()
+    public void Domain_and_application_do_not_know_the_database_and_the_message_broker()
     {
         var result = Types.InAssemblies([Load(Domain), Load(Application)])
             .Should()
-            .NotHaveDependencyOnAny("Microsoft.EntityFrameworkCore", "Microsoft.Data.SqlClient", "Dapper")
+            .NotHaveDependencyOnAny("Microsoft.EntityFrameworkCore", "Microsoft.Data.SqlClient", "Dapper", "RabbitMQ.Client")
             .GetResult();
 
         Assert.True(result.IsSuccessful, Describe(result));
