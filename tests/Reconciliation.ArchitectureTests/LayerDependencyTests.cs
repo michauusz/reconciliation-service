@@ -49,6 +49,17 @@ public sealed class LayerDependencyTests
         Assert.True(result.IsSuccessful, Describe(result));
     }
 
+    [Fact]
+    public void Domain_and_application_do_not_know_the_database_technology()
+    {
+        var result = Types.InAssemblies([Load(Domain), Load(Application)])
+            .Should()
+            .NotHaveDependencyOnAny("Microsoft.EntityFrameworkCore", "Microsoft.Data.SqlClient")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, Describe(result));
+    }
+
     // Loaded by name: the test project references the hosts, so every layer is in the output folder.
     private static Assembly Load(string assemblyName) => Assembly.Load(new AssemblyName(assemblyName));
 

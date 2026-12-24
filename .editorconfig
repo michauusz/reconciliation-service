@@ -55,3 +55,7 @@ dotnet_naming_style.pascal_case.capitalization = pascal_case
 [tests/**.cs]
 # Test names like Method_Scenario_Result read better with underscores
 dotnet_diagnostic.CA1707.severity = none
+
+[**/Migrations/*.cs]
+# Written by "dotnet ef", not by hand
+generated_code = true

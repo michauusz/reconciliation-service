@@ -1,6 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
+    <!-- Design-time only: lets "dotnet ef" use this project as the startup project. Not published. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Reconciliation.Application\Reconciliation.Application.csproj" />
     <ProjectReference Include="..\Reconciliation.Infrastructure\Reconciliation.Infrastructure.csproj" />
   </ItemGroup>
