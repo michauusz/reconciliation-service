@@ -57,6 +57,8 @@ public sealed class Invoice
     /// <summary>In no particular order once loaded from the database. Compare lines by content, not by position.</summary>
     public IReadOnlyList<DocumentLine> Lines => _lines;
 
+    public InvoiceHeader ToHeader() => new(Id, SupplierId, Number, IssueDate);
+
     public static Invoice Create(
         string number,
         Guid supplierId,

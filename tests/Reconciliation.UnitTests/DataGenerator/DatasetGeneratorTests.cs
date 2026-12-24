@@ -15,14 +15,14 @@ public sealed class DatasetGeneratorTests
     {
         var matcher = InvoiceMatcher.CreateDefault(new AmountTolerance(absolute: 0.01m, percent: 0.5m));
         var ordersByNumber = _dataset.Orders.ToDictionary(o => o.Number);
-        var duplicates = DuplicateInvoiceDetector.FindDuplicateIds(_dataset.Invoices);
+        var duplicates = DuplicateInvoiceDetector.FindDuplicateIds(_dataset.Invoices.Select(i => i.ToHeader()));
         var invoiced = _dataset.Invoices.Select(i => (i.SupplierId, i.PurchaseOrderNumber)).ToHashSet();
 
         var invoiceResults = _dataset.Invoices.Select(i => matcher.Match(new InvoiceMatchContext(
             i, i.PurchaseOrderNumber is { } n ? ordersByNumber.GetValueOrDefault(n) : null, duplicates.Contains(i.Id))));
         var orderResults = _dataset.Orders
-            .Select(o => new MissingInvoiceRule().Evaluate(o, invoiced.Contains((o.SupplierId, o.Number))))
-            .OfType<MatchOutcome>();
+            .Where(o => !invoiced.Contains((o.SupplierId, o.Number)))
+            .Select(o => new MissingInvoiceRule().Evaluate(o));
 
         invoiceResults.Concat(orderResults).CountBy(r => r.Status).ToDictionary()
             .Should().BeEquivalentTo(_dataset.ExpectedResults);

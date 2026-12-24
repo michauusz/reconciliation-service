@@ -111,15 +111,9 @@ public sealed class InvoiceRuleTests
     [Fact]
     public void Missing_invoice_rule_flags_an_order_without_invoice()
     {
-        var outcome = new MissingInvoiceRule().Evaluate(TestData.Order(number: "PO-7"), hasInvoice: false);
+        var outcome = new MissingInvoiceRule().Evaluate(TestData.Order(number: "PO-7"));
 
-        outcome!.Status.Should().Be(ResultStatus.MissingInvoice);
+        outcome.Status.Should().Be(ResultStatus.MissingInvoice);
         outcome.Reason.Should().Contain("PO-7");
-    }
-
-    [Fact]
-    public void Missing_invoice_rule_ignores_an_invoiced_order()
-    {
-        new MissingInvoiceRule().Evaluate(TestData.Order(), hasInvoice: true).Should().BeNull();
     }
 }

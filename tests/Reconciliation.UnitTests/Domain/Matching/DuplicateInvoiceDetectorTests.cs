@@ -12,7 +12,7 @@ public sealed class DuplicateInvoiceDetectorTests
         var copy = TestData.Invoice(number: "INV-9", issueDate: new DateOnly(2026, 3, 5));
         var secondCopy = TestData.Invoice(number: "INV-9", issueDate: new DateOnly(2026, 3, 9));
 
-        DuplicateInvoiceDetector.FindDuplicateIds([copy, secondCopy, original])
+        DuplicateInvoiceDetector.FindDuplicateIds([copy.ToHeader(), secondCopy.ToHeader(), original.ToHeader()])
             .Should().BeEquivalentTo([copy.Id, secondCopy.Id]);
     }
 
@@ -22,10 +22,10 @@ public sealed class DuplicateInvoiceDetectorTests
         var first = TestData.Invoice(number: "INV-9");
         var second = TestData.Invoice(number: "INV-9");
 
-        var duplicates = DuplicateInvoiceDetector.FindDuplicateIds([first, second]);
+        var duplicates = DuplicateInvoiceDetector.FindDuplicateIds([first.ToHeader(), second.ToHeader()]);
 
         duplicates.Should().ContainSingle();
-        DuplicateInvoiceDetector.FindDuplicateIds([second, first]).Should().BeEquivalentTo(duplicates);
+        DuplicateInvoiceDetector.FindDuplicateIds([second.ToHeader(), first.ToHeader()]).Should().BeEquivalentTo(duplicates);
     }
 
     [Fact]
@@ -33,7 +33,7 @@ public sealed class DuplicateInvoiceDetectorTests
     {
         var invoice = TestData.Invoice();
 
-        DuplicateInvoiceDetector.FindDuplicateIds([invoice, invoice]).Should().BeEmpty();
+        DuplicateInvoiceDetector.FindDuplicateIds([invoice.ToHeader(), invoice.ToHeader()]).Should().BeEmpty();
     }
 
     [Fact]
@@ -42,7 +42,7 @@ public sealed class DuplicateInvoiceDetectorTests
         var original = TestData.Invoice(number: "inv-9", issueDate: new DateOnly(2026, 3, 1));
         var copy = TestData.Invoice(number: " INV-9 ", issueDate: new DateOnly(2026, 3, 2));
 
-        DuplicateInvoiceDetector.FindDuplicateIds([original, copy]).Should().BeEquivalentTo([copy.Id]);
+        DuplicateInvoiceDetector.FindDuplicateIds([original.ToHeader(), copy.ToHeader()]).Should().BeEquivalentTo([copy.Id]);
     }
 
     [Fact]
@@ -51,6 +51,6 @@ public sealed class DuplicateInvoiceDetectorTests
         var fromA = TestData.Invoice(number: "INV-9", supplierId: TestData.SupplierA);
         var fromB = TestData.Invoice(number: "INV-9", supplierId: TestData.SupplierB);
 
-        DuplicateInvoiceDetector.FindDuplicateIds([fromA, fromB]).Should().BeEmpty();
+        DuplicateInvoiceDetector.FindDuplicateIds([fromA.ToHeader(), fromB.ToHeader()]).Should().BeEmpty();
     }
 }
