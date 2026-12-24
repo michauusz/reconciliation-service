@@ -6,6 +6,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Reconciliation.Domain\Reconciliation.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Reconciliation.Infrastructure\Reconciliation.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\tools\Reconciliation.DataGenerator\Reconciliation.DataGenerator.csproj" />
   </ItemGroup>
 
 </Project>
