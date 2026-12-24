@@ -13,6 +13,8 @@
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
     <!-- 12.5.0 is the last Apache-2.0 release. From 13.0 MediatR is RPL-1.5 (reciprocal) or commercial. -->
     <PackageVersion Include="MediatR" Version="12.5.0" />
+    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Options.DataAnnotations" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup Label="Api">

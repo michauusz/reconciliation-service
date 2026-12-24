@@ -1,7 +1,10 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Reconciliation.Application.Common;
+using Reconciliation.Application.Runs;
+using Reconciliation.Domain.Matching;
 
 namespace Reconciliation.Application;
 
@@ -20,6 +23,13 @@ public static class DependencyInjection
         {
             configuration.RegisterServicesFromAssembly(assembly);
             configuration.AddOpenBehavior(typeof(ValidationBehavior<,>));
+        });
+
+        services.AddOptions<ReconciliationOptions>().BindConfiguration(ReconciliationOptions.SectionName).ValidateDataAnnotations();
+        services.AddSingleton(provider =>
+        {
+            var options = provider.GetRequiredService<IOptions<ReconciliationOptions>>().Value;
+            return InvoiceMatcher.CreateDefault(new AmountTolerance(options.AbsoluteTolerance, options.PercentTolerance));
         });
 
         return services;

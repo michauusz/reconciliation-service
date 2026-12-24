@@ -40,6 +40,18 @@ public sealed class ReconciliationRun
 
     public string? FailureReason { get; private set; }
 
+    /// <summary>
+    /// The worker that holds the run now. A worker renews its lease with every batch. If it crashes,
+    /// the lease runs out and another worker can continue. Every worker uses its own clock, so a wrong clock can end
+    /// a lease too early. That is counted as a crash, but damages no data: the worker that lost the run cannot save.
+    /// </summary>
+    public Guid? LeaseId { get; private set; }
+
+    public DateTimeOffset? LeaseExpiresAt { get; private set; }
+
+    /// <summary>Attempts that ended with an error or a crash. A normal shutdown of the worker does not count.</summary>
+    public int FailedAttempts { get; private set; }
+
     public int MatchedCount { get; private set; }
 
     public int AmountMismatchCount { get; private set; }
@@ -51,6 +63,8 @@ public sealed class ReconciliationRun
     public int DuplicateCount { get; private set; }
 
     public int CurrencyMismatchCount { get; private set; }
+
+    public bool IsFinished => Status is RunStatus.Completed or RunStatus.Failed;
 
     public int TotalResults =>
         MatchedCount + AmountMismatchCount + MissingOrderCount + MissingInvoiceCount + DuplicateCount + CurrencyMismatchCount;
@@ -70,16 +84,58 @@ public sealed class ReconciliationRun
         return new ReconciliationRun(Guid.CreateVersion7(), requestedAt, periodFrom, periodTo, supplierId);
     }
 
-    public void Start(DateTimeOffset now)
+    public bool IsLeased(DateTimeOffset now) => LeaseExpiresAt > now;
+
+    /// <summary>
+    /// Gives the run to one worker: a new run, or one that an earlier attempt left unfinished.
+    /// Results and progress of earlier attempts stay, so the work continues where it stopped.
+    /// </summary>
+    public void Start(Guid leaseId, DateTimeOffset now, TimeSpan leaseDuration)
     {
-        EnsureStatus(RunStatus.Pending, "start");
+        if (IsFinished || IsLeased(now))
+        {
+            throw new DomainException($"Cannot start run {Id} in status {Status}, leased until {LeaseExpiresAt:O}.");
+        }
+
+        if (LeaseId is not null)
+        {
+            FailedAttempts++; // the last worker neither finished nor gave the run back, so it crashed
+        }
+
         Status = RunStatus.Running;
-        StartedAt = now;
+        StartedAt ??= now;
+        LeaseId = leaseId;
+        LeaseExpiresAt = now + leaseDuration;
     }
 
-    public void RecordResults(IEnumerable<ResultStatus> statuses)
+    public void RenewLease(DateTimeOffset now, TimeSpan leaseDuration)
+    {
+        EnsureStatus(RunStatus.Running, "renew the lease of");
+        LeaseExpiresAt = now + leaseDuration;
+    }
+
+    /// <summary>Gives the run back unfinished, so that the next attempt does not have to wait for the lease to run out.</summary>
+    public void Release(bool attemptFailed)
+    {
+        EnsureStatus(RunStatus.Running, "release");
+
+        if (attemptFailed)
+        {
+            FailedAttempts++;
+        }
+
+        ClearLease();
+    }
+
+    public void RecordResults(IReadOnlyCollection<ResultStatus> statuses)
     {
         EnsureStatus(RunStatus.Running, "record results for");
+
+        // Checked before counting, so a refused batch leaves no half-counted numbers behind.
+        if (statuses.Any(status => !Enum.IsDefined(status)))
+        {
+            throw new DomainException($"Unknown result status in a batch of run {Id}.");
+        }
 
         foreach (var status in statuses)
         {
@@ -124,9 +180,10 @@ public sealed class ReconciliationRun
 
         Status = RunStatus.Completed;
         FinishedAt = now;
+        ClearLease();
     }
 
-    /// <summary>A pending run can fail too, for example when it cannot be handed over to the worker.</summary>
+    /// <summary>The reason is shown to the caller of the API, so it must not contain exception details. Those belong in the log.</summary>
     public void Fail(string reason, DateTimeOffset now)
     {
         if (Status is not (RunStatus.Pending or RunStatus.Running))
@@ -142,6 +199,13 @@ public sealed class ReconciliationRun
         Status = RunStatus.Failed;
         FailureReason = reason;
         FinishedAt = now;
+        ClearLease();
+    }
+
+    private void ClearLease()
+    {
+        LeaseId = null;
+        LeaseExpiresAt = null;
     }
 
     private void EnsureStatus(RunStatus expected, string action)

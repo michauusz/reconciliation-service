@@ -9,4 +9,8 @@
     <ProjectReference Include="..\Reconciliation.Application\Reconciliation.Application.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Reconciliation.UnitTests" />
+  </ItemGroup>
+
 </Project>

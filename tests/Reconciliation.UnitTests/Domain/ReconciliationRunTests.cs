@@ -8,6 +8,8 @@ public sealed class ReconciliationRunTests
 {
     private static readonly DateTimeOffset _now = new(2026, 4, 1, 12, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset _later = _now.AddMinutes(1);
+    private static readonly TimeSpan _leaseDuration = TimeSpan.FromMinutes(1);
+    private static readonly Guid _lease = Guid.NewGuid();
 
     [Fact]
     public void New_run_is_pending()
@@ -139,7 +141,7 @@ public sealed class ReconciliationRunTests
     [Fact]
     public void Completed_run_cannot_be_started_again()
     {
-        var act = () => CompletedRun().Start(_later);
+        var act = () => CompletedRun().Start(Guid.NewGuid(), _later, _leaseDuration);
 
         act.Should().Throw<DomainException>();
     }
@@ -202,13 +204,103 @@ public sealed class ReconciliationRunTests
         act.Should().Throw<DomainException>();
     }
 
+    [Fact]
+    public void Run_held_by_a_worker_cannot_be_started_by_another_one()
+    {
+        var run = RunningRun();
+
+        var act = () => run.Start(Guid.NewGuid(), _now.AddSeconds(59), _leaseDuration);
+
+        act.Should().Throw<DomainException>();
+        run.LeaseId.Should().Be(_lease);
+    }
+
+    [Fact]
+    public void Run_of_a_crashed_worker_continues_where_it_stopped()
+    {
+        var run = RunningRun();
+        run.RecordResults([ResultStatus.Matched]);
+        run.ReportProgress(processed: 1, total: 2);
+        var nextLease = Guid.NewGuid();
+
+        run.Start(nextLease, _later, _leaseDuration);
+
+        run.LeaseId.Should().Be(nextLease);
+        run.LeaseExpiresAt.Should().Be(_later + _leaseDuration);
+        run.FailedAttempts.Should().Be(1, "a lease that ran out means a crash");
+        run.StartedAt.Should().Be(_now);
+        run.Progress.Should().Be(50);
+        run.MatchedCount.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)] // the worker was only shut down
+    public void Released_run_can_be_started_at_once(bool attemptFailed, int failedAttempts)
+    {
+        var run = RunningRun();
+
+        run.Release(attemptFailed);
+        run.Start(Guid.NewGuid(), _now, _leaseDuration);
+
+        run.Status.Should().Be(RunStatus.Running);
+        run.FailedAttempts.Should().Be(failedAttempts, "the same failure must not be counted twice");
+    }
+
+    [Fact]
+    public void Renewed_lease_keeps_other_workers_away_for_longer()
+    {
+        var run = RunningRun();
+
+        run.RenewLease(_later, _leaseDuration);
+
+        run.IsLeased(_later.AddSeconds(59)).Should().BeTrue();
+        run.IsLeased(_later.AddSeconds(60)).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Lease_of_a_run_that_nobody_works_on_cannot_be_renewed_or_released()
+    {
+        foreach (var run in new[] { NewRun(), CompletedRun() })
+        {
+            var renew = () => run.RenewLease(_later, _leaseDuration);
+            var release = () => run.Release(attemptFailed: true);
+
+            renew.Should().Throw<DomainException>();
+            release.Should().Throw<DomainException>();
+            run.FailedAttempts.Should().Be(0);
+        }
+    }
+
+    [Fact]
+    public void Finished_run_is_held_by_nobody()
+    {
+        var failed = RunningRun();
+        failed.Fail("why", _later);
+
+        CompletedRun().LeaseId.Should().BeNull();
+        failed.LeaseId.Should().BeNull();
+        failed.IsFinished.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Batch_with_an_unknown_status_is_not_counted_at_all()
+    {
+        var run = RunningRun();
+
+        var act = () => run.RecordResults([ResultStatus.Matched, (ResultStatus)99]);
+
+        act.Should().Throw<DomainException>();
+        run.TotalResults.Should().Be(0);
+    }
+
     private static ReconciliationRun NewRun() =>
         ReconciliationRun.Create(new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 31), supplierId: null, _now);
 
     private static ReconciliationRun RunningRun()
     {
         var run = NewRun();
-        run.Start(_now);
+        run.Start(_lease, _now, _leaseDuration);
         return run;
     }
 

@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using FluentValidation;
 using NSubstitute;
+using Reconciliation.Application.Messaging;
 using Reconciliation.Application.Runs;
 using Reconciliation.Application.Runs.CreateRun;
 using Reconciliation.Application.Suppliers;
@@ -16,10 +17,11 @@ public sealed class CreateRunTests
 
     private readonly IReconciliationRunRepository _runs = Substitute.For<IReconciliationRunRepository>();
     private readonly ISupplierRepository _suppliers = Substitute.For<ISupplierRepository>();
+    private readonly IOutbox _outbox = Substitute.For<IOutbox>();
     private readonly CreateRunValidator _validator = new();
 
     [Fact]
-    public async Task Valid_command_saves_a_pending_run_and_returns_its_id()
+    public async Task Valid_command_saves_a_pending_run_together_with_its_message()
     {
         _suppliers.ExistsAsync(TestData.SupplierA, Arg.Any<CancellationToken>()).Returns(true);
         ReconciliationRun? added = null;
@@ -37,6 +39,7 @@ public sealed class CreateRunTests
         Received.InOrder(() =>
         {
             _runs.Add(added);
+            _outbox.Add(new ReconciliationRequested(id));
             _runs.SaveChangesAsync(TestContext.Current.CancellationToken);
         });
     }
@@ -79,10 +82,5 @@ public sealed class CreateRunTests
         _validator.Validate(command).Errors.Select(e => e.PropertyName);
 
     private Task<Guid> Handle(CreateRunCommand command) =>
-        new CreateRunHandler(_runs, _suppliers, new FixedTime(_now)).Handle(command, TestContext.Current.CancellationToken);
-
-    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
+        new CreateRunHandler(_runs, _suppliers, _outbox, new FixedTime(_now)).Handle(command, TestContext.Current.CancellationToken);
 }
