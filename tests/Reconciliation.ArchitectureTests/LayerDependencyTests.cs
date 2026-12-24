@@ -54,7 +54,43 @@ public sealed class LayerDependencyTests
     {
         var result = Types.InAssemblies([Load(Domain), Load(Application)])
             .Should()
-            .NotHaveDependencyOnAny("Microsoft.EntityFrameworkCore", "Microsoft.Data.SqlClient")
+            .NotHaveDependencyOnAny("Microsoft.EntityFrameworkCore", "Microsoft.Data.SqlClient", "Dapper")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, Describe(result));
+    }
+
+    [Fact]
+    public void Domain_does_not_know_the_application_libraries()
+    {
+        var result = Types.InAssembly(Load(Domain))
+            .Should()
+            .NotHaveDependencyOnAny("MediatR", "FluentValidation")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, Describe(result));
+    }
+
+    [Fact]
+    public void Domain_and_application_do_not_know_the_web()
+    {
+        var result = Types.InAssemblies([Load(Domain), Load(Application)])
+            .Should()
+            .NotHaveDependencyOnAny("Microsoft.AspNetCore")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, Describe(result));
+    }
+
+    /// <summary>Only Program.cs may know the infrastructure, to register it.</summary>
+    [Fact]
+    public void Endpoints_reach_the_database_only_through_the_application()
+    {
+        var result = Types.InAssembly(Load(Api))
+            .That()
+            .ResideInNamespace(Api)
+            .Should()
+            .NotHaveDependencyOnAny(Infrastructure, "Microsoft.EntityFrameworkCore", "Microsoft.Data.SqlClient", "Dapper")
             .GetResult();
 
         Assert.True(result.IsSuccessful, Describe(result));
