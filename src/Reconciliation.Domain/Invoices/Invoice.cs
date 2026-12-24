@@ -6,27 +6,31 @@ namespace Reconciliation.Domain.Invoices;
 /// <summary>A supplier invoice. Net is the sum of the lines, gross is net plus VAT.</summary>
 public sealed class Invoice
 {
-    private readonly List<DocumentLine> _lines;
+    public const int MaxNumberLength = 50;
 
+    private readonly List<DocumentLine> _lines = [];
+    private readonly decimal _netAmount;
+    private readonly decimal _vatAmount;
+
+    // Takes plain values only, so a persistence layer can rebuild an invoice without calling Create.
     private Invoice(
         Guid id,
         string number,
         Guid supplierId,
         string? purchaseOrderNumber,
         DateOnly issueDate,
-        Money netAmount,
-        Money vatAmount,
-        List<DocumentLine> lines)
+        string currency,
+        decimal netAmount,
+        decimal vatAmount)
     {
         Id = id;
         Number = number;
         SupplierId = supplierId;
         PurchaseOrderNumber = purchaseOrderNumber;
         IssueDate = issueDate;
-        NetAmount = netAmount;
-        VatAmount = vatAmount;
-        GrossAmount = netAmount.Add(vatAmount);
-        _lines = lines;
+        Currency = currency;
+        _netAmount = netAmount;
+        _vatAmount = vatAmount;
     }
 
     public Guid Id { get; }
@@ -41,14 +45,16 @@ public sealed class Invoice
 
     public DateOnly IssueDate { get; }
 
-    public Money NetAmount { get; }
+    /// <summary>One currency for the whole document: net, VAT, gross and all lines.</summary>
+    public string Currency { get; }
 
-    public Money VatAmount { get; }
+    public Money NetAmount => new(_netAmount, Currency);
 
-    public Money GrossAmount { get; }
+    public Money VatAmount => new(_vatAmount, Currency);
 
-    public string Currency => NetAmount.Currency;
+    public Money GrossAmount => NetAmount.Add(VatAmount);
 
+    /// <summary>In no particular order once loaded from the database. Compare lines by content, not by position.</summary>
     public IReadOnlyList<DocumentLine> Lines => _lines;
 
     public static Invoice Create(
@@ -60,11 +66,6 @@ public sealed class Invoice
         IReadOnlyCollection<DocumentLine> lines,
         decimal vatAmount)
     {
-        if (string.IsNullOrWhiteSpace(number))
-        {
-            throw new DomainException("An invoice needs a number.");
-        }
-
         if (supplierId == Guid.Empty)
         {
             throw new DomainException("An invoice needs a supplier.");
@@ -88,7 +89,17 @@ public sealed class Invoice
         var net = new Money(lines.Sum(l => l.Amount), currency);
         var orderNumber = string.IsNullOrWhiteSpace(purchaseOrderNumber) ? null : PurchaseOrder.NormalizeNumber(purchaseOrderNumber);
 
-        return new Invoice(
-            Guid.CreateVersion7(), number.Trim(), supplierId, orderNumber, issueDate, net, new Money(vatAmount, currency), [.. lines]);
+        var invoice = new Invoice(
+            Guid.CreateVersion7(),
+            Text.Required(number, MaxNumberLength, "Invoice number"),
+            supplierId,
+            orderNumber,
+            issueDate,
+            net.Currency,
+            net.Amount,
+            vatAmount);
+        invoice._lines.AddRange(DocumentLine.CopyAll(lines));
+
+        return invoice;
     }
 }

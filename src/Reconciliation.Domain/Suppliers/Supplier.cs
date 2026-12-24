@@ -4,6 +4,8 @@ namespace Reconciliation.Domain.Suppliers;
 
 public sealed class Supplier
 {
+    public const int MaxNameLength = 200;
+
     private Supplier(Guid id, string name, string country)
     {
         Id = id;
@@ -20,17 +22,12 @@ public sealed class Supplier
 
     public static Supplier Create(string name, string country)
     {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            throw new DomainException("A supplier needs a name.");
-        }
-
         var code = country?.Trim().ToUpperInvariant();
         if (code is not { Length: 2 } || !code.All(char.IsAsciiLetterUpper))
         {
             throw new DomainException($"'{country}' is not a two-letter country code.");
         }
 
-        return new Supplier(Guid.CreateVersion7(), name.Trim(), code);
+        return new Supplier(Guid.CreateVersion7(), Text.Required(name, MaxNameLength, "Supplier name"), code);
     }
 }
