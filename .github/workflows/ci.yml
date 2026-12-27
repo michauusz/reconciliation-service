@@ -19,6 +19,7 @@ env:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15 # a test that waits for ever must not block the runner for hours
 
     steps:
       - uses: actions/checkout@v7
@@ -36,5 +37,6 @@ jobs:
       - name: Build
         run: dotnet build ReconciliationService.slnx --configuration Release --no-restore
 
+      # The integration tests start SQL Server and RabbitMQ in containers (Testcontainers). The runner brings Docker.
       - name: Test
         run: dotnet test --solution ReconciliationService.slnx --configuration Release --no-build

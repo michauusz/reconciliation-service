@@ -11,7 +11,7 @@ namespace Reconciliation.UnitTests.Api;
 
 /// <summary>
 /// The real API in memory: routing, JSON, validation, handlers and error responses all run.
-/// Only the database is replaced. Tests with a real SQL Server come with the integration tests.
+/// Only the database is replaced. The integration tests use a real one.
 /// </summary>
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
