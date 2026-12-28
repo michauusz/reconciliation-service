@@ -105,11 +105,11 @@ public sealed class TestSystem : IAsyncDisposable
 
     public Task<Guid> RequestRunAsync() => RequestRunAsync(DatasetGenerator.PeriodFrom, DatasetGenerator.PeriodTo);
 
-    public async Task<RunDetails> GetRunAsync(Guid runId) =>
-        (await Api.GetFromJsonAsync<RunDetails>($"{RunsPath}/{runId}", _json, Token))!;
+    public async Task<T> GetAsync<T>(string url) => (await Api.GetFromJsonAsync<T>(url, _json, Token))!;
 
-    public async Task<RunResults> GetResultsAsync(Guid runId, string query = "") =>
-        (await Api.GetFromJsonAsync<RunResults>($"{RunsPath}/{runId}/results{query}", _json, Token))!;
+    public Task<RunDetails> GetRunAsync(Guid runId) => GetAsync<RunDetails>($"{RunsPath}/{runId}");
+
+    public Task<RunResults> GetResultsAsync(Guid runId, string query = "") => GetAsync<RunResults>($"{RunsPath}/{runId}/results{query}");
 
     public async Task<IReadOnlyList<ResultDetails>> GetAllResultsAsync(Guid runId)
     {

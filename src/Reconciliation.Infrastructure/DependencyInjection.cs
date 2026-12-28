@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using RabbitMQ.Client;
 using Reconciliation.Application.Documents;
 using Reconciliation.Application.Messaging;
+using Reconciliation.Application.Reports;
 using Reconciliation.Application.Runs;
 using Reconciliation.Application.Suppliers;
 using Reconciliation.Infrastructure.Messaging;
@@ -29,6 +30,7 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System); // for the outbox; the data generator does not call AddApplication
         services.AddScoped<IOutbox, Outbox>();
         services.AddSingleton<IReconciliationRunQueries>(new ReconciliationRunQueries(connectionString));
+        services.AddSingleton<IReportQueries>(new ReportQueries(connectionString));
 
         return services;
     }

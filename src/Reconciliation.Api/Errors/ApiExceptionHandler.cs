@@ -72,9 +72,13 @@ internal sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) :
         var parameter = request.Query.Keys.FirstOrDefault(
             key => exception.Message.Contains($" {key}\" from \"{request.Query[key]}\"", StringComparison.OrdinalIgnoreCase));
 
-        return parameter is not null
-            ? FieldProblem(parameter, "The value has the wrong format.")
-            : new ProblemDetails { Title = "The request is not valid.", Detail = "The request cannot be read. If it needs a body, send a valid JSON object." };
+        if (parameter is null)
+        {
+            return new ProblemDetails { Title = "The request is not valid.", Detail = "The request cannot be read. If it needs a body, send a valid JSON object." };
+        }
+
+        var isDate = exception.Message.Contains(nameof(DateOnly), StringComparison.Ordinal);
+        return FieldProblem(parameter, isDate ? IsoDates.WrongFormat : "The value has the wrong format.");
     }
 
     private static HttpValidationProblemDetails FieldProblem(string field, string message) =>

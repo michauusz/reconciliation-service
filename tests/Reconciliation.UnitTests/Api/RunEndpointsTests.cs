@@ -210,6 +210,14 @@ public sealed class RunEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task Wrong_number_is_not_explained_with_the_format_of_dates()
+    {
+        var problem = await ReadAsync(await GetAsync($"{Runs}/{_runId}/results?page=abc"));
+
+        problem.GetProperty("errors").GetProperty("page")[0].GetString().Should().Be("The value has the wrong format.");
+    }
+
+    [Fact]
     public async Task Unknown_run_is_not_found()
     {
         await ShouldBeProblemAsync(await GetAsync($"{Runs}/{_runId}"), HttpStatusCode.NotFound);

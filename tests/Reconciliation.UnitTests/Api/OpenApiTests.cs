@@ -55,6 +55,9 @@ public sealed class OpenApiTests : IDisposable
         Texts(parameters["status"].GetProperty("enum")).Should().Contain("AmountMismatch").And.HaveCount(6);
         parameters["pageSize"].GetProperty("maximum").GetInt32().Should().Be(200);
         parameters["pageSize"].GetProperty("default").GetInt32().Should().Be(50);
+
+        runs.GetProperty("/api/reports/discrepancies-by-supplier").GetProperty("get").GetProperty("parameters").EnumerateArray()
+            .Should().HaveCount(2).And.OnlyContain(p => p.GetProperty("required").GetBoolean());
     }
 
     private static async Task<HttpStatusCode> StatusOfAsync(HttpClient client, string url)

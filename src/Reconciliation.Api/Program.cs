@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Reconciliation.Api.Errors;
+using Reconciliation.Api.Reports;
 using Reconciliation.Api.Runs;
 using Reconciliation.Application;
 using Reconciliation.Infrastructure;
@@ -46,6 +47,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapRunEndpoints();
+app.MapReportEndpoints();
 
 // Liveness only says "the process is up". Readiness checks for SQL Server and RabbitMQ come later.
 app.MapHealthChecks("/health/live");

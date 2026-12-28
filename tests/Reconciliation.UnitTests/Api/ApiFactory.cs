@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
+using Reconciliation.Application.Reports;
 using Reconciliation.Application.Runs;
 using Reconciliation.Application.Suppliers;
 
@@ -19,6 +20,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public IReconciliationRunQueries Queries { get; } = Substitute.For<IReconciliationRunQueries>();
 
+    public IReportQueries Reports { get; } = Substitute.For<IReportQueries>();
+
     public ISupplierRepository Suppliers { get; } = Substitute.For<ISupplierRepository>();
 
     public LogCollector Logs { get; } = new();
@@ -32,6 +35,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.ConfigureTestServices(services => services
             .AddSingleton(Runs)
             .AddSingleton(Queries)
+            .AddSingleton(Reports)
             .AddSingleton(Suppliers));
     }
 }
