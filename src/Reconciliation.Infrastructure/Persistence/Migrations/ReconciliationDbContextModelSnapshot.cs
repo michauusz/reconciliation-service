@@ -170,6 +170,10 @@ namespace Reconciliation.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("IX_ReconciliationResults_RunId_PurchaseOrderId_WithoutInvoice")
                         .HasFilter("[InvoiceId] IS NULL");
 
+                    b.HasIndex("RunId", "Status", "Id");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("RunId", "Status", "Id"), new[] { "InvoiceId", "PurchaseOrderId" });
+
                     b.ToTable("ReconciliationResults", null, t =>
                         {
                             t.HasCheckConstraint("CK_ReconciliationResults_HasDocument", "[InvoiceId] IS NOT NULL OR [PurchaseOrderId] IS NOT NULL");

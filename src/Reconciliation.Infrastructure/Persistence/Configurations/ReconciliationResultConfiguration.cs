@@ -32,6 +32,10 @@ internal sealed class ReconciliationResultConfiguration : IEntityTypeConfigurati
             .HasFilter("[InvoiceId] IS NULL")
             .HasDatabaseName("IX_ReconciliationResults_RunId_PurchaseOrderId_WithoutInvoice");
 
+        // For the results of one status, and small enough to spare the report about suppliers the wide rows of the table.
+        // docs/performance.md shows what it brings and what it costs.
+        builder.HasIndex(r => new { r.RunId, r.Status, r.Id }).IncludeProperties(r => new { r.InvoiceId, r.PurchaseOrderId });
+
         builder.HasOne<ReconciliationRun>().WithMany().HasForeignKey(r => r.RunId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Invoice>().WithMany().HasForeignKey(r => r.InvoiceId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<PurchaseOrder>().WithMany().HasForeignKey(r => r.PurchaseOrderId).OnDelete(DeleteBehavior.Restrict);
