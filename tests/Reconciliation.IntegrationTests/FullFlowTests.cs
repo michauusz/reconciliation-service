@@ -93,7 +93,10 @@ public sealed class FullFlowTests(Containers containers) : IntegrationTest(conta
             ShouldBeCorrect(await App.WaitForEndAsync(runId));
         }
 
-        workers.SelectMany(w => w.Log).Count(l => l.Contains("Published outbox message")).Should().Be(runIds.Count);
+        // The log line comes after the commit. If two workers sent the same message, the slower one would find no row to delete.
+        var log = workers.SelectMany(w => w.Log).ToList();
+        log.Count(l => l.Contains("Published outbox message")).Should().Be(runIds.Count);
+        log.Should().NotContain(l => l.Contains("expected to affect 1 row(s)"), "nobody else may have deleted the message");
         await using var saved = App.OpenDatabase();
         (await saved.OutboxMessages.CountAsync(Token)).Should().Be(0);
     }

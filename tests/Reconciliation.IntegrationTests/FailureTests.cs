@@ -73,12 +73,19 @@ public sealed class FailureTests(Containers containers) : IntegrationTest(contai
         // The real program in its own process, because a crash means that nothing gets the chance to clean up.
         using (var process = StartWorkerProcess(slowWithShortLease))
         {
-            await TestSystem.WaitUntilAsync("the worker is in the middle", async () =>
+            try
             {
-                process.HasExited.Should().BeFalse("the test kills it, nobody else");
-                return (await App.GetRunAsync(runId)).Progress >= 10;
-            });
-            process.Kill();
+                await TestSystem.WaitUntilAsync("the worker is in the middle", async () =>
+                {
+                    process.HasExited.Should().BeFalse("the test kills it, nobody else");
+                    return (await App.GetRunAsync(runId)).Progress >= 10;
+                });
+            }
+            finally
+            {
+                process.Kill(); // also when the test fails: a worker left behind would lock the files of the next build
+            }
+
             await process.WaitForExitAsync(Token);
         }
 

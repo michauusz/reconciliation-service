@@ -9,7 +9,7 @@ using Testcontainers.RabbitMq;
 namespace Reconciliation.IntegrationTests.Setup;
 
 /// <summary>
-/// One SQL Server and one RabbitMQ for all tests, removed when the tests end. Starting them takes most of the time,
+/// One SQL Server and one RabbitMQ for all tests, removed when the tests end. Starting them takes several seconds,
 /// so the tests share them, but every test has its own database and its own virtual host. See TestSystem.
 /// </summary>
 public sealed class Containers : IAsyncLifetime
