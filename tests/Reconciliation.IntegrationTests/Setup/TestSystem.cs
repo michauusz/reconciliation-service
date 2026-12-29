@@ -195,6 +195,12 @@ public sealed class TestSystem : IAsyncDisposable
         }
     }
 
+    /// <summary>What RabbitMQ says about a queue.</summary>
+    public Task<JsonElement> GetQueueAsync(string queue) =>
+        _rabbitMqManagement.GetFromJsonAsync<JsonElement>($"queues/{_virtualHost}/{queue}", Token);
+
+    public Task<JsonElement> GetConsumersAsync() => _rabbitMqManagement.GetFromJsonAsync<JsonElement>($"consumers/{_virtualHost}", Token);
+
     public static async Task WaitUntilAsync(string what, Func<Task<bool>> condition)
     {
         using var timeout = new CancellationTokenSource(_timeout);
