@@ -62,11 +62,10 @@ internal sealed class OutboxPublisher(
         using var runScope = RunIdOf(message) is { } runId ? logger.BeginRunScope(runId) : null;
         try
         {
-            // mandatory: a message that no queue takes is an error, not a message that quietly disappears.
-            await channel.BasicPublishAsync(
+            await PublishAsync(
+                channel,
                 Topology.Exchange,
                 routingKey: message.Type,
-                mandatory: true,
                 PersistentJson(message.Id.ToString(), message.Type),
                 Encoding.UTF8.GetBytes(message.Payload),
                 cancellationToken);

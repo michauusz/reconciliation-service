@@ -11,10 +11,10 @@ internal sealed class RabbitMqHealthCheck(IEnumerable<IHostedService> services) 
 {
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
-        var disconnected = services.OfType<RabbitMqService>().Where(s => !s.IsConnected).Select(s => s.GetType().Name).ToList();
+        var notReady = services.OfType<RabbitMqService>().Where(s => !s.IsReady).Select(s => s.GetType().Name).ToList();
 
-        return Task.FromResult(disconnected.Count == 0
+        return Task.FromResult(notReady.Count == 0
             ? HealthCheckResult.Healthy()
-            : new HealthCheckResult(context.Registration.FailureStatus, $"Not connected: {string.Join(", ", disconnected)}."));
+            : new HealthCheckResult(context.Registration.FailureStatus, $"Not connected, or RabbitMQ takes no messages: {string.Join(", ", notReady)}."));
     }
 }

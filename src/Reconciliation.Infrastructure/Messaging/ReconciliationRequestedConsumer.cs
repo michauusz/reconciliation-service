@@ -92,7 +92,7 @@ internal sealed class ReconciliationRequestedConsumer(
         return null;
     }
 
-    private static async Task ApplyAsync(IChannel channel, Delivery delivery, MessageAction action, CancellationToken cancellationToken)
+    private async Task ApplyAsync(IChannel channel, Delivery delivery, MessageAction action, CancellationToken cancellationToken)
     {
         switch (action)
         {
@@ -102,10 +102,10 @@ internal sealed class ReconciliationRequestedConsumer(
 
             case MessageAction.Retry(var delay):
                 // Copy first, then acknowledge. A crash in between leaves two messages, and that is harmless.
-                await channel.BasicPublishAsync(
+                await PublishAsync(
+                    channel,
                     exchange: "",
                     routingKey: Topology.RetryQueue(delay),
-                    mandatory: true,
                     PersistentJson(delivery.MessageId ?? "", MessageTypes.ReconciliationRequested),
                     delivery.Body,
                     cancellationToken);
