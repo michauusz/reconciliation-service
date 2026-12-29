@@ -29,6 +29,9 @@ internal sealed class InMemoryStore(ReconciliationRun newRun) : IReconciliationR
     /// <summary>Called with the number of the save, before anything is saved.</summary>
     public Action<int> BeforeSave { get; set; } = _ => { };
 
+    /// <summary>Called once, after the first of the two lists of documents was read.</summary>
+    public Action? BetweenLists { get; set; }
+
     public int Saves { get; private set; }
 
     public Task<ReconciliationRun?> FindAsync(Guid runId, CancellationToken cancellationToken)
@@ -52,12 +55,12 @@ internal sealed class InMemoryStore(ReconciliationRun newRun) : IReconciliationR
     }
 
     public Task<IReadOnlyList<Guid>> GetUnprocessedInvoiceIdsAsync(ReconciliationRun run, CancellationToken cancellationToken) =>
-        List(Invoices
+        ListIds(Invoices
             .Where(i => i.IssueDate >= run.PeriodFrom && i.IssueDate <= run.PeriodTo && Results.All(r => r.InvoiceId != i.Id))
             .Select(i => i.Id));
 
     public Task<IReadOnlyList<Guid>> GetUnprocessedOrderIdsWithoutInvoiceAsync(ReconciliationRun run, CancellationToken cancellationToken) =>
-        List(Orders
+        ListIds(Orders
             .Where(o => Invoices.All(i => i.PurchaseOrderNumber != o.Number) && Results.All(r => r.PurchaseOrderId != o.Id))
             .Select(o => o.Id));
 
@@ -78,6 +81,14 @@ internal sealed class InMemoryStore(ReconciliationRun newRun) : IReconciliationR
 
     public Task<IReadOnlyList<PurchaseOrder>> GetOrdersByNumberAsync(IReadOnlyCollection<string> numbers, CancellationToken cancellationToken) =>
         List(Orders.Where(o => numbers.Contains(o.Number)));
+
+    private Task<IReadOnlyList<Guid>> ListIds(IEnumerable<Guid> ids)
+    {
+        var list = List(ids);
+        BetweenLists?.Invoke();
+        BetweenLists = null;
+        return list;
+    }
 
     public static ConcurrencyException Conflict() => new(new InvalidOperationException());
 

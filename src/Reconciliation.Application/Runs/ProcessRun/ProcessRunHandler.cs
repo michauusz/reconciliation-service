@@ -66,8 +66,10 @@ public sealed class ProcessRunHandler(
 
     private async Task ReconcileAsync(ReconciliationRun run, CancellationToken cancellationToken)
     {
-        var invoiceIds = await documents.GetUnprocessedInvoiceIdsAsync(run, cancellationToken);
+        // The orders first. An invoice that arrives between the two reads then gets a result, and its order one too many.
+        // The other way round neither would have one, and the run would complete without a word about them.
         var orderIds = await documents.GetUnprocessedOrderIdsWithoutInvoiceAsync(run, cancellationToken);
+        var invoiceIds = await documents.GetUnprocessedInvoiceIdsAsync(run, cancellationToken);
         var duplicateIds = DuplicateInvoiceDetector.FindDuplicateIds(
             await documents.GetPossibleDuplicatesAsync(run, cancellationToken));
 

@@ -47,6 +47,17 @@ public sealed class ProcessRunTests
     }
 
     [Fact]
+    public async Task Invoice_that_arrives_while_the_documents_are_listed_is_not_passed_over()
+    {
+        _store.Orders.Add(TestData.Order());
+        _store.BetweenLists = () => _store.Invoices.Add(TestData.Invoice());
+
+        await ProcessAsync();
+
+        _store.Results.Should().Contain(r => r.InvoiceId != null && r.Status == ResultStatus.Matched);
+    }
+
+    [Fact]
     public async Task Period_without_documents_completes()
     {
         (await ProcessAsync()).Should().Be(ProcessRunOutcome.Completed);

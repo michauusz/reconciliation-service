@@ -15,8 +15,9 @@ public interface IDocumentReader
     /// supplier mentions. Invoices of every period count: an order from 31 March may be invoiced in April.
     /// </summary>
     /// <remarks>
-    /// Known limitation: saved results are not taken back. If the invoice arrives between two attempts of a run,
-    /// the order keeps its MissingInvoice and the invoice gets a result of its own.
+    /// Known limitation: the documents of a run are not read at one moment, and saved results are not taken back. If the invoice
+    /// arrives while the run is working or between two attempts, the order can keep its MissingInvoice although the invoice
+    /// has a result of its own. The next run is right again.
     /// </remarks>
     Task<IReadOnlyList<Guid>> GetUnprocessedOrderIdsWithoutInvoiceAsync(ReconciliationRun run, CancellationToken cancellationToken);
 
