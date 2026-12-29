@@ -42,8 +42,9 @@ public sealed class ReconciliationRun
 
     /// <summary>
     /// The worker that holds the run now. A worker renews its lease with every batch. If it crashes,
-    /// the lease runs out and another worker can continue. Every worker uses its own clock, so a wrong clock can end
-    /// a lease too early. That is counted as a crash, but damages no data: the worker that lost the run cannot save.
+    /// the lease runs out and another worker can continue. Every worker uses its own clock. If the clocks differ, a lease can end
+    /// too early, which is counted as a crash, or too late, so that the run of a crashed worker waits longer. Neither damages
+    /// data: a worker that has lost the run cannot save.
     /// </summary>
     public Guid? LeaseId { get; private set; }
 

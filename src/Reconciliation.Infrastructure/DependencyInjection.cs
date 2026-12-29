@@ -22,7 +22,7 @@ public static class DependencyInjection
     {
         var connectionString = RequiredConnectionString(configuration, ConnectionStringName);
 
-        // Writes go through EF Core and the domain model, reads through Dapper and plain SQL.
+        // EF Core for the domain model, in the worker and for new runs. Dapper and plain SQL for what the API shows.
         services.AddDbContext<ReconciliationDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<IReconciliationRunRepository, ReconciliationRunRepository>();
         services.AddScoped<ISupplierRepository, SupplierRepository>();

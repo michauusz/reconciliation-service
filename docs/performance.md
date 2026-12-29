@@ -1,7 +1,8 @@
 # Performance: the report about suppliers
 
-`GET /api/reports/discrepancies-by-supplier?from=&to=` ranks the suppliers by discrepancies. This page shows how its query
-got from 2.5 s to 0.6 s for a year, and from 0.9 s to 0.2 s for a month, and what that did not solve.
+`GET /api/reports/discrepancies-by-supplier?from=&to=` ranks the suppliers by discrepancies. This page compares the
+obvious query with four others. The one that the API uses needs 0.6 s instead of 2.5 s for a year, and 0.2 s instead of 0.9 s for
+a month. I wrote the others as scripts, to understand why, and this page also says what the best one does not solve.
 
 ## The problem
 
@@ -98,7 +99,7 @@ ended with status 500. So the query says `MAXDOP 4`: one person who asks for a r
 
 ## Indexes
 
-Added for this stage: `ReconciliationResults (RunId, Status, Id) INCLUDE (InvoiceId, PurchaseOrderId)`. Four cores.
+Added for this report and for the results of one status: `ReconciliationResults (RunId, Status, Id) INCLUDE (InvoiceId, PurchaseOrderId)`. Four cores.
 
 | | Without | With |
 |---|---:|---:|
@@ -113,7 +114,7 @@ Added for this stage: `ReconciliationResults (RunId, Status, Id) INCLUDE (Invoic
 It is no miracle for the report: the time goes into sorting, not into reading. It is worth its price because it serves two
 queries, and because the wide rows of the table (they contain a text with the reason) stay out of the memory.
 
-Indexes from earlier stages, and the query each one is for:
+The other indexes, and the query each one is for:
 
 | Index | For |
 |---|---|

@@ -16,7 +16,10 @@ public sealed class OutboxMessage
 
     public DateTimeOffset CreatedAt { get; init; }
 
-    /// <summary>The same as CreatedAt, or later if RabbitMQ has refused the message.</summary>
+    /// <summary>
+    /// The same as CreatedAt, or later if RabbitMQ has refused the message. The API writes it and the worker compares it with
+    /// its own clock, so an API whose clock is ten minutes fast delays its runs by ten minutes.
+    /// </summary>
     public DateTimeOffset PublishAfter { get; set; }
 
     /// <summary>The trace of the request that caused the message. See TraceContext.</summary>
