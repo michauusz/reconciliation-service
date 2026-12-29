@@ -4,6 +4,7 @@ namespace Reconciliation.Infrastructure.Messaging;
 public sealed class OutboxMessage
 {
     public const int MaxTypeLength = 100;
+    public const int TraceParentLength = 55;
 
     /// <summary>Counted up by the database. Older messages are published first, but the exact order is not guaranteed.</summary>
     public long Id { get; init; }
@@ -17,4 +18,7 @@ public sealed class OutboxMessage
 
     /// <summary>The same as CreatedAt, or later if RabbitMQ has refused the message.</summary>
     public DateTimeOffset PublishAfter { get; set; }
+
+    /// <summary>The trace of the request that caused the message. See TraceContext.</summary>
+    public string? TraceParent { get; init; }
 }

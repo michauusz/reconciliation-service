@@ -1,10 +1,12 @@
 using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Exceptions;
+using Reconciliation.Application.Messaging;
 using Reconciliation.Application.Runs;
 using Reconciliation.Infrastructure.Persistence;
 
@@ -26,13 +28,16 @@ internal sealed class OutboxPublisher(
 
     protected override async Task WorkAsync(IChannel channel, CancellationToken stoppingToken)
     {
-        while (true)
+        // Without the check, a publisher with nothing to publish would not notice that it has lost its connection.
+        while (channel.IsOpen)
         {
             if (!await PublishNextAsync(channel, stoppingToken))
             {
                 await Task.Delay(_pollInterval, stoppingToken);
             }
         }
+
+        throw new InvalidOperationException($"The channel was closed: {channel.CloseReason?.ReplyText}");
     }
 
     // One message per transaction, so a problem with one message never sends the others again.
@@ -53,6 +58,8 @@ internal sealed class OutboxPublisher(
             return false;
         }
 
+        using var step = TraceContext.Continue("Publish message", message.TraceParent);
+        using var runScope = RunIdOf(message) is { } runId ? logger.BeginRunScope(runId) : null;
         try
         {
             // mandatory: a message that no queue takes is an error, not a message that quietly disappears.
@@ -64,14 +71,18 @@ internal sealed class OutboxPublisher(
                 Encoding.UTF8.GetBytes(message.Payload),
                 cancellationToken);
         }
-        catch (PublishException)
+        catch (PublishException exception)
         {
-            // RabbitMQ refused this message. It waits, so that it does not block the messages behind it.
-            // It is never given up: the queue may only be missing until the next connection declares it again.
+            // RabbitMQ refused this message. It waits, so that it does not block the messages behind it. It is never given up:
+            // the queue may only be missing, and is declared again below.
+            logger.LogError(
+                exception, "RabbitMQ refused outbox message {MessageId}: {Type} {Payload}. Trying again in {Delay}.",
+                message.Id, message.Type, message.Payload, _pauseAfterRefusal);
             message.PublishAfter = now + _pauseAfterRefusal;
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            throw;
+            await DeclareQueuesAsync(channel, cancellationToken);
+            return true;
         }
 
         db.OutboxMessages.Remove(message);
@@ -80,5 +91,18 @@ internal sealed class OutboxPublisher(
         logger.LogInformation("Published outbox message {MessageId}: {Type} {Payload}", message.Id, message.Type, message.Payload);
 
         return true;
+    }
+
+    // Only for the log. The publisher itself does not need to understand the messages.
+    private static Guid? RunIdOf(OutboxMessage message)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<ReconciliationRequested>(message.Payload, JsonSerializerOptions.Web)?.RunId;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 }

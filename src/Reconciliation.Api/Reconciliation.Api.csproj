@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Reconciliation.Application\Reconciliation.Application.csproj" />
+    <ProjectReference Include="..\Reconciliation.Hosting\Reconciliation.Hosting.csproj" />
     <ProjectReference Include="..\Reconciliation.Infrastructure\Reconciliation.Infrastructure.csproj" />
   </ItemGroup>
 

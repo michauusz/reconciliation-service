@@ -3,6 +3,7 @@
     <Project Path="src/Reconciliation.Api/Reconciliation.Api.csproj" />
     <Project Path="src/Reconciliation.Application/Reconciliation.Application.csproj" />
     <Project Path="src/Reconciliation.Domain/Reconciliation.Domain.csproj" />
+    <Project Path="src/Reconciliation.Hosting/Reconciliation.Hosting.csproj" />
     <Project Path="src/Reconciliation.Infrastructure/Reconciliation.Infrastructure.csproj" />
     <Project Path="src/Reconciliation.Worker/Reconciliation.Worker.csproj" />
   </Folder>

@@ -31,13 +31,14 @@ public static class DependencyInjection
         services.AddScoped<IOutbox, Outbox>();
         services.AddSingleton<IReconciliationRunQueries>(new ReconciliationRunQueries(connectionString));
         services.AddSingleton<IReportQueries>(new ReportQueries(connectionString));
+        services.AddHealthChecks().AddCheck("sql-server", new SqlServerHealthCheck(connectionString));
 
         return services;
     }
 
     /// <summary>
     /// Only for the worker. The API writes its messages to the outbox table and never talks to RabbitMQ,
-    /// so it keeps accepting requests while RabbitMQ is down.
+    /// so it keeps accepting requests while RabbitMQ is down. That is why RabbitMQ counts only for the health of the worker.
     /// </summary>
     public static IServiceCollection AddMessaging(this IServiceCollection services, IConfiguration configuration)
     {
@@ -45,6 +46,9 @@ public static class DependencyInjection
         {
             Uri = new Uri(RequiredConnectionString(configuration, RabbitMqConnectionStringName)),
             AutomaticRecoveryEnabled = false, // see RabbitMqService
+            // A connection that hangs is noticed after about three times as long. By default that would be three minutes,
+            // in which the worker does nothing and still calls itself ready.
+            RequestedHeartbeat = TimeSpan.FromSeconds(10),
             ClientProvidedName = "reconciliation-worker",
         });
 
@@ -52,6 +56,7 @@ public static class DependencyInjection
         services.AddSingleton<RunMessageHandler>();
         services.AddHostedService<OutboxPublisher>();
         services.AddHostedService<ReconciliationRequestedConsumer>();
+        services.AddHealthChecks().AddCheck<RabbitMqHealthCheck>("rabbitmq");
 
         return services;
     }

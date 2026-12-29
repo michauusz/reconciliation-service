@@ -30,13 +30,17 @@ public sealed class TestSystem : IAsyncDisposable
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(60);
     private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
+    private readonly HttpClient _rabbitMqManagement;
+    private readonly string _virtualHost;
     private readonly WebApplicationFactory<Program> _api;
     private readonly List<TestWorker> _workers = [];
 
-    private TestSystem(string databaseConnectionString, string rabbitMqConnectionString)
+    private TestSystem(string name, string databaseConnectionString, Containers containers)
     {
         DatabaseConnectionString = databaseConnectionString;
-        RabbitMqConnectionString = rabbitMqConnectionString;
+        RabbitMqConnectionString = containers.RabbitMqConnectionString(name);
+        _rabbitMqManagement = containers.RabbitMqManagement;
+        _virtualHost = name;
         _api = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
             .UseEnvironment("Production")
             .UseSetting("ConnectionStrings:Reconciliation", databaseConnectionString));
@@ -54,15 +58,22 @@ public sealed class TestSystem : IAsyncDisposable
     public static async Task<TestSystem> CreateAsync(Containers containers)
     {
         var name = $"test-{Guid.NewGuid():N}";
-        (await containers.RabbitMqManagement.PutAsync($"vhosts/{name}", content: null, Token)).EnsureSuccessStatusCode();
         var database = new SqlConnectionStringBuilder(containers.SqlServerConnectionString) { InitialCatalog = name };
 
-        var system = new TestSystem(database.ConnectionString, containers.RabbitMqConnectionString(name));
+        var system = new TestSystem(name, database.ConnectionString, containers);
+        await system.CreateVirtualHostAsync();
         await using var db = system.OpenDatabase();
         await db.Database.MigrateAsync(Token);
 
         return system;
     }
+
+    public async Task CreateVirtualHostAsync() =>
+        (await _rabbitMqManagement.PutAsync($"vhosts/{_virtualHost}", content: null, Token)).EnsureSuccessStatusCode();
+
+    /// <summary>For this test it is as if RabbitMQ was gone: all connections end, and there can be no new ones.</summary>
+    public async Task DeleteVirtualHostAsync() =>
+        (await _rabbitMqManagement.DeleteAsync($"vhosts/{_virtualHost}", Token)).EnsureSuccessStatusCode();
 
     public async ValueTask DisposeAsync()
     {
@@ -162,11 +173,11 @@ public sealed class TestSystem : IAsyncDisposable
         return messages;
     }
 
-    public async Task DeleteRequestQueueAsync()
+    public async Task DeleteQueueAsync(string queue)
     {
         await using var connection = await ConnectToRabbitMqAsync();
         await using var channel = await connection.CreateChannelAsync(cancellationToken: Token);
-        await channel.QueueDeleteAsync(RequestQueue, cancellationToken: Token);
+        await channel.QueueDeleteAsync(queue, cancellationToken: Token);
     }
 
     public async Task<bool> RequestQueueExistsAsync()

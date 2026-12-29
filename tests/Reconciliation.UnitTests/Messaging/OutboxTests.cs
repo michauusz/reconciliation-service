@@ -17,6 +17,7 @@ public sealed class OutboxTests
         using var db = new ReconciliationDbContext(options);
         var message = new ReconciliationRequested(Guid.NewGuid());
 
+        using var request = TraceContext.Continue("request", traceParent: null);
         new Outbox(db, new FixedTime(now)).Add(message);
 
         var saved = db.ChangeTracker.Entries<OutboxMessage>().Should().ContainSingle().Subject;
@@ -24,6 +25,7 @@ public sealed class OutboxTests
         saved.Entity.Type.Should().Be("ReconciliationRequested");
         saved.Entity.CreatedAt.Should().Be(now);
         saved.Entity.PublishAfter.Should().Be(now, "nothing should delay a new message");
+        saved.Entity.TraceParent.Should().Be(request.Id, "the worker continues the trace of the request");
         saved.Entity.Payload.Should().Be($$"""{"runId":"{{message.RunId}}"}""");
         JsonSerializer.Deserialize<ReconciliationRequested>(saved.Entity.Payload, JsonSerializerOptions.Web).Should().Be(message);
     }

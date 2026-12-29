@@ -20,6 +20,7 @@ internal sealed class RunMessageHandler(
     /// <exception cref="OperationCanceledException">The worker is shutting down. The message must stay in the queue.</exception>
     public async Task<MessageAction> HandleAsync(Guid runId, CancellationToken stoppingToken)
     {
+        using var scope = logger.BeginRunScope(runId);
         var leaseId = Guid.NewGuid();
 
         try

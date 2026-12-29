@@ -15,13 +15,14 @@ public sealed class LayerDependencyTests
     private const string Infrastructure = "Reconciliation.Infrastructure";
     private const string Api = "Reconciliation.Api";
     private const string Worker = "Reconciliation.Worker";
+    private const string Hosting = "Reconciliation.Hosting";
 
     [Fact]
     public void Domain_does_not_depend_on_other_layers()
     {
         var result = Types.InAssembly(Load(Domain))
             .Should()
-            .NotHaveDependencyOnAny(Application, Infrastructure, Api, Worker)
+            .NotHaveDependencyOnAny(Application, Infrastructure, Hosting, Api, Worker)
             .GetResult();
 
         Assert.True(result.IsSuccessful, Describe(result));
@@ -32,7 +33,7 @@ public sealed class LayerDependencyTests
     {
         var result = Types.InAssembly(Load(Application))
             .Should()
-            .NotHaveDependencyOnAny(Infrastructure, Api, Worker)
+            .NotHaveDependencyOnAny(Infrastructure, Hosting, Api, Worker)
             .GetResult();
 
         Assert.True(result.IsSuccessful, Describe(result));
@@ -43,7 +44,7 @@ public sealed class LayerDependencyTests
     {
         var result = Types.InAssembly(Load(Infrastructure))
             .Should()
-            .NotHaveDependencyOnAny(Api, Worker)
+            .NotHaveDependencyOnAny(Hosting, Api, Worker)
             .GetResult();
 
         Assert.True(result.IsSuccessful, Describe(result));
@@ -55,6 +56,18 @@ public sealed class LayerDependencyTests
         var result = Types.InAssemblies([Load(Domain), Load(Application)])
             .Should()
             .NotHaveDependencyOnAny("Microsoft.EntityFrameworkCore", "Microsoft.Data.SqlClient", "Dapper", "RabbitMQ.Client")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, Describe(result));
+    }
+
+    /// <summary>The others write to the ILogger of .NET.</summary>
+    [Fact]
+    public void Only_the_hosts_know_the_logging_library()
+    {
+        var result = Types.InAssemblies([Load(Domain), Load(Application), Load(Infrastructure)])
+            .Should()
+            .NotHaveDependencyOnAny("Serilog")
             .GetResult();
 
         Assert.True(result.IsSuccessful, Describe(result));

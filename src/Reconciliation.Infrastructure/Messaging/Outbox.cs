@@ -16,6 +16,7 @@ internal sealed class Outbox(ReconciliationDbContext db, TimeProvider timeProvid
             Payload = JsonSerializer.Serialize(message, JsonSerializerOptions.Web),
             CreatedAt = now,
             PublishAfter = now,
+            TraceParent = TraceContext.Current,
         });
     }
 }

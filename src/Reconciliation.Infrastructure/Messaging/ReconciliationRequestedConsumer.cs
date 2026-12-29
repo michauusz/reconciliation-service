@@ -1,9 +1,11 @@
+using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
+using RabbitMQ.Client.Exceptions;
 using Reconciliation.Application.Messaging;
 using Reconciliation.Application.Runs;
 
@@ -16,7 +18,7 @@ internal sealed class ReconciliationRequestedConsumer(
     IOptions<ReconciliationOptions> options,
     ILogger<ReconciliationRequestedConsumer> logger) : RabbitMqService(connectionFactory, options, logger)
 {
-    private sealed record Delivery(ulong Tag, string? MessageId, byte[] Body);
+    private sealed record Delivery(ulong Tag, string? MessageId, string? TraceParent, byte[] Body);
 
     protected override async Task WorkAsync(IChannel channel, CancellationToken stoppingToken)
     {
@@ -26,7 +28,8 @@ internal sealed class ReconciliationRequestedConsumer(
 
         var consumer = new AsyncEventingBasicConsumer(channel);
         consumer.ReceivedAsync += async (_, message) => await deliveries.Writer.WriteAsync(
-            new Delivery(message.DeliveryTag, message.BasicProperties.MessageId, message.Body.ToArray()), stoppingToken);
+            new Delivery(message.DeliveryTag, message.BasicProperties.MessageId, TraceParent(message.BasicProperties), message.Body.ToArray()),
+            stoppingToken);
         consumer.UnregisteredAsync += (_, _) =>
         {
             // RabbitMQ can cancel a consumer and leave the channel open: the queue was deleted, or one message took longer
@@ -45,13 +48,29 @@ internal sealed class ReconciliationRequestedConsumer(
 
         await foreach (var delivery in deliveries.Reader.ReadAllAsync(stoppingToken))
         {
+            using var step = TraceContext.Continue("Process message", delivery.TraceParent);
             var action = Read(delivery) is { } message
                 ? await handler.HandleAsync(message.RunId, stoppingToken)
                 : new MessageAction.DeadLetter();
 
-            await ApplyAsync(channel, delivery, action, stoppingToken);
+            try
+            {
+                await ApplyAsync(channel, delivery, action, stoppingToken);
+            }
+            catch (PublishException)
+            {
+                // The new connection declares the queues again and gets the message once more.
+                logger.LogError("Message {MessageId}: RabbitMQ refused the copy for the next attempt.", delivery.MessageId);
+                throw;
+            }
         }
     }
+
+    // RabbitMQ delivers texts in headers as bytes.
+    private static string? TraceParent(IReadOnlyBasicProperties properties) =>
+        properties.Headers?.TryGetValue(TraceContext.Header, out var value) == true && value is byte[] text
+            ? Encoding.UTF8.GetString(text)
+            : null;
 
     private ReconciliationRequested? Read(Delivery delivery)
     {

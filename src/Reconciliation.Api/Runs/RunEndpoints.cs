@@ -8,6 +8,7 @@ using Reconciliation.Application.Runs.CreateRun;
 using Reconciliation.Application.Runs.GetResults;
 using Reconciliation.Application.Runs.GetRun;
 using Reconciliation.Domain.Runs;
+using Serilog;
 using ValidationException = FluentValidation.ValidationException;
 
 namespace Reconciliation.Api.Runs;
@@ -48,9 +49,10 @@ internal static class RunEndpoints
     }
 
     private static async Task<Accepted<CreateRunResponse>> CreateAsync(
-        CreateRunRequest request, ISender sender, HttpResponse response, CancellationToken cancellationToken)
+        CreateRunRequest request, ISender sender, IDiagnosticContext log, HttpResponse response, CancellationToken cancellationToken)
     {
         var id = await sender.Send(new CreateRunCommand(request.PeriodFrom, request.PeriodTo, request.SupplierId), cancellationToken);
+        log.Set("RunId", id); // in the log line of this request, to find the run that it has created
         var statusUrl = $"{BasePath}/{id}";
 
         AskToRetryLater(response);
@@ -58,8 +60,9 @@ internal static class RunEndpoints
     }
 
     private static async Task<Results<Ok<RunDetails>, NotFound>> GetAsync(
-        Guid id, ISender sender, HttpResponse response, CancellationToken cancellationToken)
+        Guid id, ISender sender, IDiagnosticContext log, HttpResponse response, CancellationToken cancellationToken)
     {
+        log.Set("RunId", id);
         if (await sender.Send(new GetRunQuery(id), cancellationToken) is not { } run)
         {
             return TypedResults.NotFound();
@@ -77,13 +80,18 @@ internal static class RunEndpoints
     private static async Task<Results<Ok<RunResults>, NotFound>> GetResultsAsync(
         Guid id,
         ISender sender,
+        IDiagnosticContext log,
         CancellationToken cancellationToken,
         [Description("Only results with this status.")] string? status = null,
         [Description("Page number."), Range(1, int.MaxValue)] int page = 1,
-        [Description("Results per page."), Range(1, GetResultsValidator.MaxPageSize)] int pageSize = 50) =>
-        await sender.Send(new GetResultsQuery(id, ParseStatus(status), page, pageSize), cancellationToken) is { } results
+        [Description("Results per page."), Range(1, GetResultsValidator.MaxPageSize)] int pageSize = 50)
+    {
+        log.Set("RunId", id);
+
+        return await sender.Send(new GetResultsQuery(id, ParseStatus(status), page, pageSize), cancellationToken) is { } results
             ? TypedResults.Ok(results)
             : TypedResults.NotFound();
+    }
 
     /// <summary>
     /// Accepts one status name and nothing else. A parameter of type ResultStatus would be read with Enum.TryParse,

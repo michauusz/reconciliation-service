@@ -43,10 +43,11 @@ public sealed class DependencyInjectionTests
         var services = new ServiceCollection().AddMessaging(Configuration("amqp://unused"));
 
         services.Where(s => s.ServiceType == typeof(IHostedService)).Select(s => s.ImplementationType)
-            .Should().BeEquivalentTo([typeof(OutboxPublisher), typeof(ReconciliationRequestedConsumer)]);
+            .Should().Contain([typeof(OutboxPublisher), typeof(ReconciliationRequestedConsumer)]);
         using var provider = services.BuildServiceProvider();
-        provider.GetRequiredService<IConnectionFactory>().Should().BeOfType<ConnectionFactory>()
-            .Which.AutomaticRecoveryEnabled.Should().BeFalse("RabbitMqService does it");
+        var factory = provider.GetRequiredService<IConnectionFactory>().Should().BeOfType<ConnectionFactory>().Subject;
+        factory.AutomaticRecoveryEnabled.Should().BeFalse("RabbitMqService does it");
+        factory.RequestedHeartbeat.Should().BeLessThanOrEqualTo(TimeSpan.FromSeconds(15), "a RabbitMQ that hangs has to be noticed soon");
     }
 
     [Fact]

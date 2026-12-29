@@ -9,7 +9,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Reconciliation.Api\Reconciliation.Api.csproj" />
-    <ProjectReference Include="..\..\src\Reconciliation.Worker\Reconciliation.Worker.csproj" />
+    <!-- Only for its files. The alias keeps its Program class apart from the one of the API. -->
+    <ProjectReference Include="..\..\src\Reconciliation.Worker\Reconciliation.Worker.csproj" Aliases="worker" />
     <ProjectReference Include="..\..\tools\Reconciliation.DataGenerator\Reconciliation.DataGenerator.csproj" />
   </ItemGroup>
 

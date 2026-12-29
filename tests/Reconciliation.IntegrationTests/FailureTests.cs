@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Reconciliation.DataGenerator;
@@ -71,7 +72,7 @@ public sealed class FailureTests(Containers containers) : IntegrationTest(contai
         (string, string)[] slowWithShortLease = [("BatchSize", "1"), ("LeaseDuration", "00:00:05")];
 
         // The real program in its own process, because a crash means that nothing gets the chance to clean up.
-        using (var process = StartWorkerProcess(slowWithShortLease))
+        using (var process = Process.Start(TestWorker.Program(App, slowWithShortLease))!)
         {
             try
             {
@@ -127,18 +128,61 @@ public sealed class FailureTests(Containers containers) : IntegrationTest(contai
         await App.StartWorkerAsync();
         (await App.WaitForEndAsync(await App.RequestRunAsync())).Status.Should().Be(RunStatus.Completed);
 
-        await App.DeleteRequestQueueAsync(); // cancels the consumer, but leaves its channel open
+        await App.DeleteQueueAsync(TestSystem.RequestQueue); // cancels the consumer, but leaves its channel open
         await TestSystem.WaitUntilAsync("the queue is back", App.RequestQueueExistsAsync);
 
         (await App.WaitForEndAsync(await App.RequestRunAsync())).Status.Should().Be(RunStatus.Completed);
     }
 
     [Fact]
+    public async Task Worker_is_ready_only_while_it_is_connected_and_the_API_does_not_care()
+    {
+        var worker = await App.StartWorkerAsync();
+        await TestSystem.WaitUntilAsync("the worker is ready", worker.IsReadyAsync);
+
+        await App.DeleteVirtualHostAsync();
+        await TestSystem.WaitUntilAsync("the worker has noticed", async () => !await worker.IsReadyAsync());
+        (await App.Api.GetAsync("/health/ready", Token)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // No message wakes the publisher up, it must notice by itself.
+        await App.CreateVirtualHostAsync();
+        await TestSystem.WaitUntilAsync("the worker is ready again", worker.IsReadyAsync);
+    }
+
+    [Fact]
+    public async Task One_trace_and_one_run_lead_through_the_log_of_every_attempt()
+    {
+        const string traceId = "0af7651916cd43dd8448eb211c80319c";
+        await App.SaveAsync(_dataset);
+        await RefuseResultsAsync(ResultStatus.Matched);
+        var worker = await App.StartWorkerAsync();
+        App.Api.DefaultRequestHeaders.Add("traceparent", $"00-{traceId}-b7ad6b7169203331-01");
+
+        var runId = await App.RequestRunAsync();
+        await App.WaitForEndAsync(runId);
+
+        var lines = worker.Log.Where(l => l.Contains("Published outbox message") || l.Contains("Run ")).ToList();
+        lines.Count(l => l.Contains("starting an attempt")).Should().Be(3);
+        lines.Should().OnlyContain(l => l.StartsWith(traceId));
+        worker.Log.Where(l => l.Contains("while saving changes")).Should().NotBeEmpty()
+            .And.OnlyContain(l => l.StartsWith($"{traceId} {runId} "), "EF Core does not know the run, but its errors show it too");
+    }
+
+    [Fact]
     public async Task Message_that_RabbitMQ_refuses_waits_and_does_not_block_the_others()
     {
         var now = DateTimeOffset.UtcNow;
-        await App.SaveAsync(new OutboxMessage { Type = "Unknown", Payload = "{}", CreatedAt = now, PublishAfter = now });
-        await App.StartWorkerAsync();
+        const string traceId = "0af7651916cd43dd8448eb211c80319c";
+        var unknownRun = Guid.NewGuid();
+        await App.SaveAsync(new OutboxMessage
+        {
+            Type = "Unknown",
+            Payload = $$"""{"runId":"{{unknownRun}}"}""",
+            CreatedAt = now,
+            PublishAfter = now,
+            TraceParent = $"00-{traceId}-b7ad6b7169203331-01",
+        });
+        var worker = await App.StartWorkerAsync();
 
         (await App.WaitForEndAsync(await App.RequestRunAsync())).Status.Should().Be(RunStatus.Completed);
 
@@ -146,6 +190,24 @@ public sealed class FailureTests(Containers containers) : IntegrationTest(contai
         var waiting = await db.OutboxMessages.SingleAsync(Token);
         waiting.Type.Should().Be("Unknown");
         waiting.PublishAfter.Should().BeAfter(now);
+        worker.Log.Should().ContainSingle(l => l.Contains("refused outbox message")).Which.Should().StartWith($"{traceId} {unknownRun} ");
+        worker.Log.Should().NotContain(l => l.Contains("stopped working"), "the connection is fine");
+    }
+
+    [Fact]
+    public async Task Run_goes_on_when_RabbitMQ_refuses_the_copy_for_the_next_attempt()
+    {
+        await App.SaveAsync(_dataset);
+        await RefuseResultsAsync(ResultStatus.Matched);
+        var worker = await App.StartWorkerAsync();
+        await TestSystem.WaitUntilAsync("the worker is ready", worker.IsReadyAsync);
+        await App.DeleteQueueAsync(TestSystem.RequestQueue + ".retry-1s");
+
+        var run = await App.WaitForEndAsync(await App.RequestRunAsync());
+
+        run.Status.Should().Be(RunStatus.Failed);
+        run.FailureReason.Should().Contain("tried 3 times");
+        worker.Log.Should().ContainSingle(l => l.Contains("refused the copy")).Which.Should().NotStartWith(" ", "it belongs to a trace");
     }
 
     private async Task<ReconciliationRun> StoredRunAsync(Guid runId)
@@ -168,27 +230,5 @@ public sealed class FailureTests(Containers containers) : IntegrationTest(contai
     {
         await using var db = App.OpenDatabase();
         await db.Database.ExecuteSqlRawAsync("ALTER TABLE ReconciliationResults DROP CONSTRAINT CK_Test", Token);
-    }
-
-    private Process StartWorkerProcess(params (string Key, string Value)[] settings)
-    {
-        // Next to the tests lie only the files that ASP.NET Core does not bring, so the worker runs with the framework of the tests.
-        const string tests = "Reconciliation.IntegrationTests";
-        var start = new ProcessStartInfo("dotnet",
-        [
-            "exec", "--runtimeconfig", InTestFolder($"{tests}.runtimeconfig.json"), "--depsfile", InTestFolder($"{tests}.deps.json"),
-            InTestFolder("Reconciliation.Worker.dll"),
-        ])
-        {
-            WorkingDirectory = Path.GetTempPath(), // away from appsettings.json: the settings below are complete
-        };
-        foreach (var (key, value) in TestWorker.Settings(App, settings))
-        {
-            start.Environment[key.Replace(":", "__")] = value;
-        }
-
-        return Process.Start(start)!;
-
-        static string InTestFolder(string file) => Path.Combine(AppContext.BaseDirectory, file);
     }
 }

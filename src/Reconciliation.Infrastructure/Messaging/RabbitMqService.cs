@@ -21,6 +21,11 @@ internal abstract class RabbitMqService(
     private static readonly CreateChannelOptions _confirmed = new(
         publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true);
 
+    private volatile IChannel? _channel;
+
+    /// <summary>For the health check: connected, and all queues are declared.</summary>
+    public bool IsConnected => _channel is { IsOpen: true };
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
@@ -29,8 +34,9 @@ internal abstract class RabbitMqService(
             {
                 await using var connection = await connectionFactory.CreateConnectionAsync(stoppingToken);
                 await using var channel = await connection.CreateChannelAsync(_confirmed, stoppingToken);
-                await Topology.DeclareAsync(channel, options.Value.RetryDelays, stoppingToken);
+                await DeclareQueuesAsync(channel, stoppingToken);
 
+                _channel = channel;
                 logger.LogInformation("{Service} is connected to RabbitMQ.", GetType().Name);
                 await WorkAsync(channel, stoppingToken);
             }
@@ -42,6 +48,10 @@ internal abstract class RabbitMqService(
             {
                 logger.LogError(exception, "{Service} stopped working. Trying again in {Delay}.", GetType().Name, _reconnectDelay);
             }
+            finally
+            {
+                _channel = null;
+            }
 
             await Task.Delay(_reconnectDelay, stoppingToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
@@ -50,11 +60,16 @@ internal abstract class RabbitMqService(
     /// <summary>Works until something goes wrong, which is reported with an exception. Never returns normally.</summary>
     protected abstract Task WorkAsync(IChannel channel, CancellationToken stoppingToken);
 
+    protected Task DeclareQueuesAsync(IChannel channel, CancellationToken cancellationToken) =>
+        Topology.DeclareAsync(channel, options.Value.RetryDelays, cancellationToken);
+
+    /// <summary>Every message carries the current trace, also the copy of a message that is tried again.</summary>
     protected static BasicProperties PersistentJson(string messageId, string type) => new()
     {
         Persistent = true, // survives a restart of RabbitMQ
         ContentType = "application/json",
         MessageId = messageId,
         Type = type,
+        Headers = new Dictionary<string, object?> { [TraceContext.Header] = TraceContext.Current },
     };
 }
