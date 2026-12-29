@@ -19,8 +19,6 @@ public sealed record Money
     /// <summary>ISO 4217 code, for example EUR or PLN.</summary>
     public string Currency { get; }
 
-    public static Money Zero(string currency) => new(0m, currency);
-
     public bool HasSameCurrencyAs(Money other) => Currency == other.Currency;
 
     public Money Add(Money other)
