@@ -40,3 +40,32 @@ jobs:
       # The integration tests start SQL Server and RabbitMQ in containers (Testcontainers). The runner brings Docker.
       - name: Test
         run: dotnet test --solution ReconciliationService.slnx --configuration Release --no-build
+
+  # The first thing a visitor tries, so it has to work. "--wait" fails if a service does not become healthy.
+  docker-compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Start the whole system
+        run: docker compose up --detach --build --wait
+
+      - name: Do one reconciliation
+        run: |
+          url=http://localhost:5080
+          status=$(curl --fail --silent --show-error "$url/api/reconciliation-runs" \
+            --json '{"periodFrom":"2025-01-01","periodTo":"2025-12-31"}' | jq --raw-output .statusUrl)
+          for _ in $(seq 60); do
+            run=$(curl --fail --silent --show-error "$url$status")
+            case $(jq --raw-output .status <<< "$run") in Completed|Failed) break ;; esac
+            sleep 1
+          done
+          echo "$run"
+          # The number that the data generator promises. Without data, a run completes too.
+          jq --exit-status '.status == "Completed" and .counts.matched == 19000' <<< "$run"
+
+      - name: Show the logs
+        if: failure()
+        run: docker compose logs
