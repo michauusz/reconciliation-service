@@ -14,8 +14,11 @@ public static class SafetyCheck
 
     private static readonly string[] _localServers = ["127.0.0.1", "localhost", ".", "(local)", "(localdb)"];
 
+    // In a container of docker compose this name is always the database next to it. Elsewhere it can be any server of a network.
+    private const string ServerInDockerCompose = "sqlserver";
+
     /// <summary>Returns why the generator must not run, or null if it may.</summary>
-    public static string? FindProblem(IReadOnlyList<string> args, string environment, string? connectionString)
+    public static string? FindProblem(IReadOnlyList<string> args, string environment, string? connectionString, bool inContainer)
     {
         // A mistyped or unknown argument must not be ignored by a program that deletes data.
         if (args.FirstOrDefault(a => a != ResetArgument) is { } unknown)
@@ -36,7 +39,7 @@ public static class SafetyCheck
         var target = new SqlConnectionStringBuilder(connectionString);
         var server = target.DataSource.Split(',', '\\')[0].Trim();
 
-        if (!_localServers.Contains(server, StringComparer.OrdinalIgnoreCase))
+        if (!_localServers.Contains(server, StringComparer.OrdinalIgnoreCase) && !(inContainer && server == ServerInDockerCompose))
         {
             return $"The server '{target.DataSource}' is not on this machine.";
         }

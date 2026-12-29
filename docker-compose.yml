@@ -1,6 +1,11 @@
-# Local infrastructure. For development only: the passwords below are not secrets.
-# Start it with: docker compose up -d --wait
-# Sample data:   dotnet run --project tools/Reconciliation.DataGenerator
+# The whole system with sample data. For development only: the passwords below are not secrets.
+#
+#   docker compose up -d --build --wait                    everything; then open http://localhost:5080/scalar
+#
+# To run the API and the worker from the IDE, start only what they need and create the tables and the sample data:
+#
+#   docker compose up -d --wait sqlserver rabbitmq
+#   docker compose run --rm --build sample-data            also after a new migration; with --reset it starts over
 services:
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04
@@ -37,6 +42,57 @@ services:
       timeout: 10s
       retries: 20
       start_period: 10s
+
+  # Creates the tables and the sample data, then exits. If there is data already, it only updates the tables.
+  sample-data:
+    build:
+      context: .
+      target: sample-data
+    environment:
+      DOTNET_ENVIRONMENT: Development
+      ConnectionStrings__Reconciliation: &database Server=sqlserver;Database=Reconciliation;User Id=sa;Password=Reconciliation_Dev1;TrustServerCertificate=True
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+
+  # Does not need RabbitMQ: its messages wait in the database until the worker publishes them.
+  api:
+    build:
+      context: .
+      target: api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development # for the documentation at /scalar
+      ConnectionStrings__Reconciliation: *database
+    ports:
+      - "127.0.0.1:5080:8080"
+    restart: &after_crash on-failure:3 # not for ever: with wrong settings, "up --wait" has to fail and not to wait
+    healthcheck: &ready
+      # The image has no curl, so bash asks.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q ' 200 ' <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    depends_on:
+      sample-data:
+        condition: service_completed_successfully
+
+  # No port on this machine, so there can be several: docker compose up -d --scale worker=3
+  worker:
+    build:
+      context: .
+      target: worker
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Reconciliation: *database
+      ConnectionStrings__RabbitMq: amqp://reconciliation:Reconciliation_Dev1@rabbitmq:5672
+    restart: *after_crash
+    healthcheck: *ready
+    depends_on:
+      sample-data:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
 
 volumes:
   sqlserver-data:

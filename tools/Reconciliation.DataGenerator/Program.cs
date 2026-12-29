@@ -1,9 +1,10 @@
-// Fills the local database with sample suppliers, orders and invoices. From the repository folder:
+// Creates or updates the tables of the local database and fills it with sample suppliers, orders and invoices.
+// "docker compose up" does it by itself. To do it alone, from the repository folder:
 //
-//   docker compose up -d --wait
-//   dotnet run --project tools/Reconciliation.DataGenerator
+//   docker compose run --rm --build sample-data
+//   docker compose run --rm --build sample-data --reset      deletes the database first
 //
-// To delete the database and start over, add: -- --reset
+// Without Docker: dotnet run --project tools/Reconciliation.DataGenerator -- --reset
 
 using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
@@ -17,7 +18,6 @@ using Reconciliation.Infrastructure.Persistence;
 const int SupplierCount = 50;
 const int OrderCount = 20_000;
 const int Seed = 2025;
-const int SaveChunkSize = 1_000;
 
 // The arguments are not passed on: as configuration they could change the environment or the database.
 // "dotnet run --project" keeps the caller's folder, so look for the settings next to the program.
@@ -26,7 +26,8 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings {
 var problem = SafetyCheck.FindProblem(
     args,
     builder.Environment.EnvironmentName,
-    builder.Configuration.GetConnectionString(DependencyInjection.ConnectionStringName));
+    builder.Configuration.GetConnectionString(DependencyInjection.ConnectionStringName),
+    inContainer: Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true"); // set by the .NET images
 if (problem is not null)
 {
     Console.Error.WriteLine($"Refusing to run. {problem}");
@@ -49,16 +50,14 @@ await db.Database.MigrateAsync();
 
 if (await db.Suppliers.AnyAsync())
 {
-    Console.Error.WriteLine("The database already contains data. Run again with --reset to delete it and start over.");
-    return 1;
+    Console.WriteLine("The database already contains data, so nothing is added. To delete it and start over, use --reset.");
+    return 0;
 }
 
 var stopwatch = Stopwatch.StartNew();
 var dataset = DatasetGenerator.Generate(SupplierCount, OrderCount, Seed);
 
-await SaveAsync(dataset.Suppliers);
-await SaveAsync(dataset.Orders);
-await SaveAsync(dataset.Invoices);
+await DatasetWriter.SaveAsync(db, dataset);
 
 Console.WriteLine(
     $"Saved {dataset.Suppliers.Count} suppliers, {dataset.Orders.Count} orders and {dataset.Invoices.Count} invoices "
@@ -70,15 +69,3 @@ foreach (var (status, count) in dataset.ExpectedResults)
 }
 
 return 0;
-
-async Task SaveAsync<T>(IReadOnlyList<T> entities)
-    where T : class
-{
-    // Small chunks and a cleared tracker keep memory and SaveChanges time flat.
-    foreach (var chunk in entities.Chunk(SaveChunkSize))
-    {
-        db.AddRange(chunk);
-        await db.SaveChangesAsync();
-        db.ChangeTracker.Clear();
-    }
-}

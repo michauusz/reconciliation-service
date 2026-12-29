@@ -1,0 +1,10 @@
+# Only what the Dockerfile copies.
+*
+!global.json
+!Directory.Build.props
+!Directory.Packages.props
+!.editorconfig
+!src
+!tools
+**/bin
+**/obj

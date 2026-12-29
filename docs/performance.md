@@ -149,15 +149,13 @@ because a batch of 500 results does not notice the difference, but they would be
 SQL Server 2025 CU11 (Developer) in Docker on Windows, 16 logical cores and 7.7 GB of memory for Docker. Other computers will
 give other numbers, but the order should stay the same.
 
-1. Start the database and create the sample data:
+1. Start everything, with sample data:
 
    ```
-   docker compose up -d --wait
-   dotnet run --project tools/Reconciliation.DataGenerator
+   docker compose up -d --build --wait
    ```
 
-2. Start the API and the worker. Open http://localhost:5080/scalar, request a run from `2025-01-01` to `2025-12-31` and wait
-   until it is completed.
+2. Open http://localhost:5080/scalar, request a run from `2025-01-01` to `2025-12-31` and wait until it is completed.
 
 3. Copy the scripts into the container, add a million results, and measure. The last command takes about two
    minutes. The commands work in PowerShell and in bash:
@@ -179,4 +177,4 @@ How I measured the rest:
 - **Saving:** one `INSERT ... SELECT` of the results of a run in a transaction that is rolled back, median of seven.
 - **Many at once:** that many `curl` calls started together, three rounds, 60 only once.
 
-To get rid of the million results, run the data generator again with `-- --reset`.
+To get rid of the million results, delete the database and create it again: `docker compose run --rm sample-data --reset`.
